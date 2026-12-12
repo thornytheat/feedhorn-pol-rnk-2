@@ -1,0 +1,16 @@
+{
+  "max_sys_temp_k_standard": 420.0,
+  "max_sys_temp_k_mmwave": 950.0,
+  "quarantine_sys_temp_k": 2500.0,
+  "min_xpol_db_standard": 14.0,
+  "min_xpol_db_mmwave": 11.0,
+  "quarantine_xpol_db": 6.0,
+  "max_vswr_standard": 2.4,
+  "max_vswr_mmwave": 2.8,
+  "quarantine_vswr": 6.0,
+  "max_rfi_mad_z": 6.5,
+  "downweight_factor": 0.25,
+  "rare_mmwave_min_weight": 0.65,
+  "rare_mmwave_bands": ["Q", "W", "D"],
+  "corrupt_shard_ratio_threshold": 0.5
+}

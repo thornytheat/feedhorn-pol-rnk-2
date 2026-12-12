@@ -1,0 +1,71 @@
+{
+  "encoder_version": "band-enc-2026.11",
+  "missing_sentinels": [-999.0, -9999.0, 999999.0],
+  "extreme_abs_threshold": 1000000.0,
+  "bands": {
+    "L": {
+      "nominal_freq_ghz": 1.42,
+      "min_freq_ghz": 1.0,
+      "max_freq_ghz": 2.0,
+      "xpol_floor_db": 26.0,
+      "nominal_tsys_k": 28.0,
+      "vswr_target": 1.25
+    },
+    "S": {
+      "nominal_freq_ghz": 2.8,
+      "min_freq_ghz": 2.0,
+      "max_freq_ghz": 4.0,
+      "xpol_floor_db": 28.0,
+      "nominal_tsys_k": 32.0,
+      "vswr_target": 1.25
+    },
+    "C": {
+      "nominal_freq_ghz": 6.0,
+      "min_freq_ghz": 4.0,
+      "max_freq_ghz": 8.0,
+      "xpol_floor_db": 30.0,
+      "nominal_tsys_k": 36.0,
+      "vswr_target": 1.22
+    },
+    "X": {
+      "nominal_freq_ghz": 10.0,
+      "min_freq_ghz": 8.0,
+      "max_freq_ghz": 12.0,
+      "xpol_floor_db": 31.0,
+      "nominal_tsys_k": 42.0,
+      "vswr_target": 1.2
+    },
+    "Ku": {
+      "nominal_freq_ghz": 15.0,
+      "min_freq_ghz": 12.0,
+      "max_freq_ghz": 18.0,
+      "xpol_floor_db": 30.0,
+      "nominal_tsys_k": 58.0,
+      "vswr_target": 1.25
+    },
+    "Ka": {
+      "nominal_freq_ghz": 32.0,
+      "min_freq_ghz": 26.5,
+      "max_freq_ghz": 40.0,
+      "xpol_floor_db": 28.0,
+      "nominal_tsys_k": 85.0,
+      "vswr_target": 1.3
+    },
+    "Q": {
+      "nominal_freq_ghz": 45.0,
+      "min_freq_ghz": 38.0,
+      "max_freq_ghz": 50.0,
+      "xpol_floor_db": 25.0,
+      "nominal_tsys_k": 145.0,
+      "vswr_target": 1.35
+    },
+    "W": {
+      "nominal_freq_ghz": 92.0,
+      "min_freq_ghz": 75.0,
+      "max_freq_ghz": 110.0,
+      "xpol_floor_db": 23.0,
+      "nominal_tsys_k": 240.0,
+      "vswr_target": 1.4
+    }
+  }
+}

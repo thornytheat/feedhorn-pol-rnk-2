@@ -1,0 +1,18 @@
+[build-system]
+requires = []
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "feedhorn-pol-rnk"
+version = "0.1.0"
+description = "Radio array feedhorn band-polarization matching micro-batch aggregation and batch-invariant ranking"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+feedhorn-pol-rnk = "feedhorn_pol_rnk.cli:main"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
