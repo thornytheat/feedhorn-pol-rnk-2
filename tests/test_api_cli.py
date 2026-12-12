@@ -139,7 +139,8 @@ class TestApiAndCli(unittest.TestCase):
         )
         self.assertEqual(code_ret, 200)
         self.assertEqual(ret["retracted_commits"], ["api-retract-1"])
-        self.assertEqual(ret["restored_version_num"], 1)
+        # Version numbers stay monotonic: the rollback is a new version, not a rewind.
+        self.assertEqual(ret["restored_version_num"], 3)
 
         code_rule, rule = _http_json(
             self._url("/radio/rules"),

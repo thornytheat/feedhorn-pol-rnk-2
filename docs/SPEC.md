@@ -57,13 +57,16 @@
 - `batch_commits`：`commit_key (PK)`、`batch_id`、`rule_gen`、`version_num`、`checkpoint_id`、`shard_ids_json`、`candidate_count`、`checksum`、`status`、`created_at`
 - `weight_checkpoints`：`checkpoint_id (PK)`、`rule_gen`、`version_num`、`weights_json`、`bias_str`、`commit_key`、`created_at`
 - `shard_receipts`：`(shard_id, commit_key) (PK)`、`rule_gen`、`status`、`retracted_reason`、`retracted_at`
+- `batch_payloads`：`commit_key (PK)`、`payload_json`、`created_at`（撤回后重放下游干净批所用批负载）
+- `batch_commits` 追加 `delta_weights_json`、`delta_bias_str`：该批相对上一版本的精确权重增量，供撤回时无损重放。
 
 ### 并发与幂等约定
 
 - 重复提交相同 `commit_key` 且 `checksum` 相同：返回 HTTP `200` 与 `idempotent_replay: true`，不递增版本号，不重复步进权重。
 - 重复提交相同 `commit_key` 但 `checksum` 不同：返回 HTTP `409`，抛出 `LedgerConflictError`。
+- 重复提交已被撤回（`RETRACTED`）的 `commit_key`：返回 HTTP `409`，抛出 `LedgerConflictError`，绝不作为成功重放重复入账。
 - 写入检查点时 `expected_version` 与当前账本版本不符：返回 HTTP `409`，抛出 `OptimisticLockError`。
-- 撤回故障子阵 `/radio/shards/retract`：将该子阵对应活跃提交标记为 `RETRACTED`，在单事务内把规则权重与版本号恢复至最早受损检查点之前的最近干净检查点。
+- 撤回故障子阵 `/radio/shards/retract`：在单事务内把所有受损代次中该子阵对应活跃提交标记为 `RETRACTED`，并从各代次初始检查点重放其余 `COMMITTED` 提交的权重增量，从而剔除坏子阵贡献而保留下游干净批。撤回后发布的新版本号严格大于该代次历史版本，**版本号单调递增、不倒退、不撞车**；后续提交可从新版本继续推进。同一子阵重复撤回为幂等空操作。
 
 ## 4. HTTP 接口契约
 
@@ -71,7 +74,7 @@
 - `GET /routes` -> `200 {"routes":[...]}`
 - `POST /radio/rank/align` -> 请求体包含 `batch_id`、`commit_key`、`batch_size`、`mode`、`tasks`、`candidates`；返回活跃候选数、屏蔽/裁剪计数、RFI 隔离计数、统计矩摘要、账本版本、NDCG@5 与按任务排序后的候选列表。
 - `GET /radio/ledger` -> 返回当前激活规则、提交与撤回统计、检查点总数及最近提交记录。
-- `POST /radio/shards/retract` -> 请求体 `{"shard_id":"...","reason":"..."}`；返回受影响提交列表及恢复后的检查点与版本号。
+- `POST /radio/shards/retract` -> 请求体 `{"shard_id":"...","reason":"..."}`；返回受影响提交列表、恢复后的检查点与版本号，以及 `restored_generations`（每个被重放代次的 `rule_gen`/`checkpoint_id`/`version_num`）。
 - `POST /radio/rules` -> 请求体 `{"rule_generation":"...","reset_weights":[...],"reset_bias":"..."}`；返回新代次状态及已清空累积态计数 `purge_count`。
 
 ## 5. 演进兼容契约（Phase 2 预留）

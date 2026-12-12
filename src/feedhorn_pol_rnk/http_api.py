@@ -150,6 +150,10 @@ class RadioRankingRequestHandler(BaseHTTPRequestHandler):
                 "restored_checkpoint_id": receipt.restored_checkpoint_id,
                 "restored_version_num": receipt.restored_version_num,
                 "restored_rule_gen": receipt.restored_rule_gen,
+                "restored_generations": [
+                    {"rule_gen": gen, "checkpoint_id": cp, "version_num": ver}
+                    for gen, cp, ver in receipt.restored_generations
+                ],
             },
         )
 

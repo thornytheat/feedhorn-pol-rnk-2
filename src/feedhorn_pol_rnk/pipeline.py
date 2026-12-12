@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from decimal import Decimal
 from pathlib import Path
 from typing import Mapping, Sequence
@@ -131,12 +131,18 @@ class ArrayRankingPipeline:
         update_receipt = self.ranker.apply_accumulated_step()
         shard_ids = sorted({c.shard_id for c in plan.canonical_order})
         payload_fp = f"{moments.canonical_digest}:{mode}:{plan.audit.valid_count}"
+        replay_payload = {
+            "mode": mode, "batch_size": batch_size,
+            "tasks": [asdict(t) for t in tasks],
+            "candidates": [asdict(c) for c in plan.canonical_order],
+        }
 
         try:
             commit_receipt: BatchCommitReceipt = self.ledger.commit_batch_update(
                 commit_key, batch_id, active_rule.rule_gen, active_rule.version_num,
                 update_receipt.weights_after, update_receipt.bias_after,
                 shard_ids, plan.audit.valid_count, payload_fingerprint=payload_fp,
+                replay_payload=replay_payload,
             )
         except Exception:
             self.ranker.restore_snapshot(before_snap)
@@ -158,11 +164,77 @@ class ArrayRankingPipeline:
             commit_receipt.idempotent_replay, reconcile.ndcg_at_k, serialized,
         )
 
+    def _compute_step(
+        self,
+        tasks: Sequence[ObservationTask],
+        candidates: Sequence[FeedCandidate],
+        batch_size: int,
+        mode: str,
+        rule_gen: str,
+    ) -> tuple[tuple[Decimal, ...], Decimal]:
+        """Run one batch through encode/RFI/reduce/rank and return the stepped weights."""
+        task_map = build_task_index(tasks)
+        plan = self.catalog.prepare_batch(tasks, candidates, batch_size=batch_size, mode=mode)
+        scale_state = self.encoder.fit_scale_state(task_map, plan.canonical_order)
+        encoded = self.encoder.encode_candidates(task_map, plan.canonical_order, scale_state)
+        q_report = self.quarantine.evaluate_batch(encoded)
+        enc_map = {v.candidate_id: v for v in encoded}
+        for s_key, raw_slice in zip(plan.slice_keys, plan.slices):
+            vecs = [enc_map[c.candidate_id] for c in raw_slice if c.candidate_id in enc_map]
+            self.ranker.accumulate_microbatch(vecs, q_report.weight_map, s_key, rule_gen)
+        receipt = self.ranker.apply_accumulated_step()
+        return receipt.weights_after, receipt.bias_after
+
+    def _replay_generation(self, rule_gen: str) -> int:
+        """Rebuild a generation's later clean batches from their recorded payloads.
+
+        Returns the number of replayed batches, or 0 when exact replay is not
+        possible (legacy rows without payloads). State is recomputed from the
+        generation origin so the result matches a run that never saw the shard.
+        """
+        if not self.ledger.generation_fully_replayable(rule_gen):
+            return 0
+        payloads = self.ledger.replayable_commits(rule_gen)
+        origin = self.ledger.generation_origin(rule_gen)
+        if origin is None or not payloads:
+            return 0
+        saved = self.ranker.snapshot()
+        try:
+            origin_w, origin_b = origin
+            self.ranker.restore_snapshot(
+                RankerStateSnapshot(rule_gen, saved.encoder_version, origin_w, origin_b, 0, saved.purge_count)
+            )
+            for commit_key, payload in payloads:
+                replay_tasks, replay_candidates = parse_tasks_and_candidates(payload)
+                new_w, new_b = self._compute_step(
+                    replay_tasks, replay_candidates,
+                    int(payload.get("batch_size", 8)), str(payload.get("mode", "micro_batch")), rule_gen,
+                )
+                self.ledger.publish_replay(commit_key, new_w, new_b)
+        finally:
+            self.ranker.restore_snapshot(saved)
+        return len(payloads)
+
     def retract_shard(self, shard_id: str, reason: str = "late_faulty_shard") -> ShardRetractReceipt:
         receipt = self.ledger.retract_shard(shard_id=shard_id, reason=reason)
-        if receipt.restored_rule_gen is not None:
-            self._sync_ranker_from_ledger()
-        return receipt
+        if receipt.restored_rule_gen is None:
+            return receipt
+        # Recompute every generation the withdrawn shard touched, so no
+        # generation is left on analytically-rebased (approximate) state.
+        for rule_gen, _cp_id, _ver in receipt.restored_generations:
+            self._replay_generation(rule_gen)
+        self._sync_ranker_from_ledger()
+        active = self.ledger.get_active_rule()
+        if active is None or active.rule_gen != receipt.restored_rule_gen:
+            return receipt
+        # Report the version actually published after exact replay.
+        cps = self.ledger.list_checkpoints(active.rule_gen)
+        final_cp = max((c for c in cps if c.version_num == active.version_num), key=lambda c: c.checkpoint_id)
+        return ShardRetractReceipt(
+            receipt.shard_id, receipt.reason, receipt.retracted_commits,
+            final_cp.checkpoint_id, active.version_num, active.rule_gen,
+            receipt.restored_generations,
+        )
 
     def ledger_overview(self, limit: int = 10) -> dict[str, object]:
         ov = self.ledger.overview(limit=limit)
